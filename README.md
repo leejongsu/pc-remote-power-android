@@ -1,0 +1,96 @@
+# PC 원격 전원 (안드로이드 앱)
+
+폰(갤럭시 S24 울트라 등)에 `.apk`로 직접 설치해 쓰는 **Wake-on-LAN(WOL) 원격 전원 앱**입니다.
+피클 미니앱 없이 폰에서 단독으로 실행되며, 같은 기능을 안드로이드 네이티브(Kotlin + Material 3, View/XML)로 구현했습니다.
+
+- 패키지명: `kr.jongsu.pcremotepower`
+- 앱 이름: **PC 원격 전원**
+- 최소 지원: Android 8.0 (API 26) / 대상: Android 15 (API 35)
+
+## 기능
+
+1. **PC 프로필 관리** — 추가·수정·삭제, `SharedPreferences`에 JSON으로 저장
+   - 기본 프리셋 2개: `집 데스크톱 (유선 LAN · WOL)`, `회사 노트북 (유선 젠더 · WOL)`
+   - 입력 항목: PC 이름, 호스트(ipTIME DDNS 예 `myhome.iptime.org` 또는 IP `192.168.0.255`), MAC 주소(`AA:BB:CC:DD:EE:FF` 형식 검증), UDP 포트(기본 `9`)
+2. **지금 전원 켜기** — 백그라운드 스레드에서 102바이트 WOL 매직 패킷(`0xFF` × 6 + MAC 16회 반복)을 UDP로 전송. 성공/실패, 대상 IP:포트, 시각을 화면과 최근 실행 기록(최대 20건)에 표시
+3. **요일·시각 예약 켜기** — PC별 예약 스위치, 시각(`TimePickerDialog`), 요일(월~일) 선택. `AlarmManager`로 예약 시각에 백그라운드 WOL 전송
+   - 부팅 후 재등록: `BootReceiver` (`BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`)
+   - 시각/시간대 변경 시 재계산: `TimeChangeReceiver`
+   - 12시간마다 예약 재동기화 보조 작업: `AlarmSyncWorker` (WorkManager)
+   - Android 12+에서 정확한 알람 권한이 있으면 `setExactAndAllowWhileIdle`, 없으면 `setAndAllowWhileIdle`로 자동 대체
+   - 첫 화면에서 "정확한 알람 권한"과 "배터리 최적화 예외" 상태를 보여주고 설정 화면으로 이동하는 버튼 제공
+4. **설정 가이드** — BIOS Wake on LAN, Windows 랜카드 Magic Packet·빠른 시작 끄기, ipTIME DDNS·고정 IP·UDP 9 포트포워드, `netplwiz` 자동 로그인·`shell:startup` 등록, 휴대폰 배터리 설정 요약
+
+## 프로젝트 구조
+
+```
+pc-remote-power-android/
+├── settings.gradle.kts
+├── build.gradle.kts
+├── gradle.properties
+├── .github/workflows/build-apk.yml
+└── app/
+    ├── build.gradle.kts
+    ├── proguard-rules.pro
+    └── src/main/
+        ├── AndroidManifest.xml
+        ├── java/kr/jongsu/pcremotepower/
+        │   ├── MainActivity.kt          # 메인 화면(상태·PC 목록·기록)
+        │   ├── GuideActivity.kt         # 설정 가이드 화면
+        │   ├── DeviceEditDialog.kt      # PC 추가/수정/삭제 다이얼로그
+        │   ├── PcDevice.kt              # PC 모델 + 요일/시각/JSON 유틸 + MacUtils
+        │   ├── WakeLog.kt               # 실행 이력 모델
+        │   ├── DeviceStore.kt           # SharedPreferences JSON 저장소
+        │   ├── WolSender.kt             # 102바이트 매직 패킷 생성·UDP 전송
+        │   ├── WakeScheduler.kt         # AlarmManager 예약 + WorkManager 보조 동기화
+        │   ├── WakeAlarmReceiver.kt     # 예약 시각 수신 → WOL 전송 → 다음 예약
+        │   ├── BootReceiver.kt          # 부팅/업데이트 후 예약 재등록
+        │   ├── TimeChangeReceiver.kt    # 시각/시간대 변경 시 재계산
+        │   └── AlarmSyncWorker.kt       # 12시간 주기 동기화 Worker
+        └── res/
+            ├── layout/                  # activity_main, activity_guide, item_device, item_log, dialog_device_edit
+            ├── values/                  # strings, colors, themes
+            ├── values-night/            # 다크 모드 색상
+            ├── drawable/                # 배경 모양, 런처 아이콘 벡터
+            ├── mipmap/ + mipmap-anydpi-v26/  # 적응형 런처 아이콘
+```
+
+## 빌드 (GitHub Actions)
+
+`.github/workflows/build-apk.yml`이 push 또는 수동 실행(`workflow_dispatch`) 시 자동으로 디버그 APK를 만듭니다.
+
+- JDK 17 (Temurin)
+- Gradle 8.10.2 (`gradle/actions/setup-gradle@v4`로 wrapper jar 없이 실행)
+- AGP 8.8.2 / Kotlin 2.0.21 / compileSdk 35
+- 실행: `gradle assembleDebug --no-daemon`
+- 결과물: `app/build/outputs/apk/debug/app-debug.apk` → 아티팩트 이름 `pc-remote-power-apk`
+
+로컬에서 빌드하려면 JDK 17과 Android SDK(플랫폼 35)가 설치된 환경에서:
+
+```bash
+gradle assembleDebug
+```
+
+## 폰에 설치
+
+1. GitHub Actions 실행이 끝나면 `pc-remote-power-apk` 아티팩트 zip을 내려받아 압축을 풉니다.
+2. `app-debug.apk`를 폰으로 옮겨 실행하고, "출처를 알 수 없는 앱 설치"를 허용해 설치합니다.
+3. 처음 실행하면 기본 프리셋 2개가 들어 있고, 각 PC의 **설정**에서 호스트·MAC 주소를 입력하면 됩니다.
+
+## 권한 안내
+
+| 권한 | 용도 |
+| --- | --- |
+| `INTERNET` | WOL 매직 패킷(UDP) 전송, DDNS 이름 조회 |
+| `ACCESS_NETWORK_STATE` | 전송 전 네트워크 연결 상태 확인 |
+| `RECEIVE_BOOT_COMPLETED` | 재부팅 후 예약 알람 재등록 |
+| `SCHEDULE_EXACT_ALARM` | Android 12+에서 예약 시각에 정확히 알람 울림 (미허용 시 근사 알람으로 대체) |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | 배터리 최적화 예외 요청 다이얼로그 표시 |
+
+앱은 인터넷 서버를 따로 두지 않으며, 입력한 PC 정보는 폰의 앱 내부 저장소에만 보관합니다.
+
+## 문제 해결
+
+- **"지금 전원 켜기"가 실패로 표시됨**: 호스트(DDNS/IP)와 MAC 주소를 확인하고, 같은 Wi-Fi에서 먼저 내부 IP로 테스트해 보세요.
+- **PC가 안 켜짐**: BIOS WOL, Windows 랜카드 Magic Packet 설정, 빠른 시작 끄기, ipTIME 포트포워드(UDP 9), 고정 IP를 가이드 순서대로 점검하세요.
+- **예약이 몇 분 늦게 실행됨**: 첫 화면의 "정확한 알람 권한 허용"과 "배터리 최적화 예외 설정"을 허용하세요.

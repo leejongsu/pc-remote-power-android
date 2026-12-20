@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_bg">#F6F7F9</color>
+    <color name="app_card">#FFFFFF</color>
+    <color name="app_fill">#F1F3F5</color>
+    <color name="app_text">#111214</color>
+    <color name="app_quiet">#6B7078</color>
+    <color name="app_outline">#C9CDD4</color>
+
+    <color name="brand">#111827</color>
+    <color name="on_brand">#FFFFFF</color>
+    <color name="brand_container">#E5E7EB</color>
+    <color name="on_brand_container">#111214</color>
+    <color name="secondary_container">#E5E7EB</color>
+    <color name="on_secondary_container">#111214</color>
+
+    <color name="hero_bg">#14181F</color>
+    <color name="hero_text">#FFFFFF</color>
+    <color name="hero_quiet">#C3CAD6</color>
+    <color name="hero_button_bg">#FFFFFF</color>
+    <color name="hero_button_text">#111214</color>
+    <color name="hero_outline">#66FFFFFF</color>
+
+    <color name="status_ok">#16A34A</color>
+    <color name="status_warn">#B45309</color>
+    <color name="status_err">#DC2626</color>
+
+    <color name="icon_bg">#14181F</color>
+</resources>

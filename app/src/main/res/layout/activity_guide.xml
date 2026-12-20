@@ -1,0 +1,305 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/guideRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/app_bg"
+    android:clipToPadding="false"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="32dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnGuideBack"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="12dp"
+                android:text="← 뒤로"
+                android:textColor="@color/app_text" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="초기 설정 가이드"
+                android:textColor="@color/app_text"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:lineSpacingExtra="2dp"
+            android:text="아래 순서대로 한 번만 설정해 두면 폰에서 언제든 PC 전원을 켤 수 있어요."
+            android:textColor="@color/app_quiet"
+            android:textSize="13sp" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            app:cardBackgroundColor="@color/app_card"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="1단계 · BIOS에서 Wake on LAN 켜기"
+                    android:textColor="@color/app_text"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="전원을 켜자마자 Del 또는 F2 키를 눌러 BIOS에 들어가 Advanced(또는 Power Management) 메뉴에서 Wake on LAN · PME · PCI-E Power On · Resume by LAN 항목을 Enabled로 바꾸고 F10으로 저장합니다. 메인보드에 따라 항목 이름이 조금씩 다르니 비슷한 이름을 찾으면 됩니다."
+                    android:textColor="@color/app_quiet"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:cardBackgroundColor="@color/app_card"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="2단계 · Windows 랜카드 Magic Packet · 빠른 시작 끄기"
+                    android:textColor="@color/app_text"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="① Win+R → devmgmt.msc로 장치 관리자를 열고 네트워크 어댑터 → 유선 랜카드(Realtek PCIe GbE 등) 속성 → 전원 관리 탭에서 'Magic Packet을 받으면 컴퓨터를 깨우도록 허용'을 체크합니다.&#10;&#10;② 고급 탭에서 'Wake on Magic Packet'을 Enabled로 바꿉니다.&#10;&#10;③ 제어판 → 전원 옵션 → 전원 버튼의 기능 선택 → 현재 사용할 수 없는 설정 변경 → '빠른 시작 켜기(권장)' 체크를 해제합니다. 빠른 시작이 켜져 있으면 전원이 꺼진 상태에서 WOL이 실패할 수 있습니다."
+                    android:textColor="@color/app_quiet"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:cardBackgroundColor="@color/app_card"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="3단계 · ipTIME DDNS · 고정 IP · UDP 9 포트포워드"
+                    android:textColor="@color/app_text"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="① 폰 브라우저에서 192.168.0.1로 ipTIME 공유기 관리 화면에 접속합니다.&#10;&#10;② 특수기능 → DDNS에서 사용할 주소(예: myhome.iptime.org)를 등록합니다.&#10;&#10;③ NAT/라우터 관리 → 내부 네트워크 설정에서 데스크톱을 고정 IP(예: 192.168.0.110)로 수동 할당하거나 DHCP 고정 할당 목록에 랜카드 MAC 주소를 등록합니다.&#10;&#10;④ NAT/라우터 관리 → 포트포워드 설정에서 이름 'WOL', 외부 포트 9, 내부 IP에 데스크톱 주소, 내부 포트 9, 프로토콜 UDP로 추가합니다.&#10;&#10;밖(모바일 데이터)에서 켤 때는 호스트에 DDNS 주소를, 집 안 Wi-Fi에서 켤 때는 192.168.0.110 같은 내부 IP를 넣어도 됩니다."
+                    android:textColor="@color/app_quiet"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:cardBackgroundColor="@color/app_card"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="4단계 · 랜카드 MAC 주소 확인"
+                    android:textColor="@color/app_text"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="데스크톱에서 Win+R → cmd → ipconfig /all을 실행하고 '유선 이더넷' 어댑터의 물리적 주소(예: AA-BB-CC-DD-EE-FF)를 확인해 앱의 MAC 주소 칸에 AA:BB:CC:DD:EE:FF 형식으로 입력합니다. 회사 노트북처럼 유선 젠더를 쓰는 경우 유선 랜카드(젠더)의 MAC 주소를 적습니다."
+                    android:textColor="@color/app_quiet"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:cardBackgroundColor="@color/app_card"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="5단계 · 자동 로그인 · 시작프로그램 등록 (선택)"
+                    android:textColor="@color/app_text"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="전원이 켜진 뒤 로그인 화면에서 멈추지 않고 스케줄러 같은 프로그램이 자동으로 실행되게 하려면:&#10;&#10;① Win+R → netplwiz → '사용자가 이 컴퓨터에 로그온하려면 이름과 암호를 입력해야 함' 체크를 해제 → Windows 암호를 두 번 입력 → 확인. (항목이 안 보이면 바로 아래 '고급' 옵션을 확인합니다.)&#10;&#10;② 자동 실행할 프로그램은 Win+R → shell:startup을 입력해 열린 시작프로그램 폴더에 바로 가기를 넣어 둡니다."
+                    android:textColor="@color/app_quiet"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:cardBackgroundColor="@color/app_card"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="6단계 · 휴대폰 백그라운드 설정"
+                    android:textColor="@color/app_text"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="설정 → 애플리케이션 → PC 원격 전원 → 배터리에서 '제한 없음'으로 바꾸고, 앱 첫 화면의 '정확한 알람 권한 허용'과 '배터리 최적화 예외 설정'을 눌러 허용해 주세요. 그래야 예약 시각에 알람이 지연 없이 울립니다."
+                    android:textColor="@color/app_quiet"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:cardBackgroundColor="@color/app_card"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="팁 · 켜지는지 먼저 테스트하기"
+                    android:textColor="@color/app_text"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="데스크톱을 완전히 종료한 뒤 같은 Wi-Fi에 연결된 폰에서 '지금 전원 켜기'를 눌러 켜지는지 확인하세요. 안 켜지면 공유기 포트포워드(UDP 9)와 BIOS·랜카드 설정을 차례로 점검합니다. 모바일 데이터로 켜는 것은 공유기 DDNS와 포트포워드까지 설정했을 때만 가능합니다."
+                    android:textColor="@color/app_quiet"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnGuideClose"
+            style="@style/Widget.Material3.Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="확인"
+            android:textStyle="bold"
+            app:cornerRadius="24dp" />
+    </LinearLayout>
+</ScrollView>
