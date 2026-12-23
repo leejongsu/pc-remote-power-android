@@ -36,6 +36,10 @@ object DeviceEditDialog {
         val etMac = view.findViewById<TextInputEditText>(R.id.etMac)
         val tilPort = view.findViewById<TextInputLayout>(R.id.tilPort)
         val etPort = view.findViewById<TextInputEditText>(R.id.etPort)
+        val tilAgentPort = view.findViewById<TextInputLayout>(R.id.tilAgentPort)
+        val etAgentPort = view.findViewById<TextInputEditText>(R.id.etAgentPort)
+        val tilToken = view.findViewById<TextInputLayout>(R.id.tilToken)
+        val etToken = view.findViewById<TextInputEditText>(R.id.etToken)
         val swSchedule = view.findViewById<MaterialSwitch>(R.id.swSchedule)
         val schedulePanel = view.findViewById<View>(R.id.schedulePanel)
         val btnPickTime = view.findViewById<MaterialButton>(R.id.btnPickTime)
@@ -62,6 +66,8 @@ object DeviceEditDialog {
         etHost.setText(editing.host)
         etMac.setText(editing.mac)
         etPort.setText(editing.port.toString())
+        etAgentPort.setText(editing.agentPort.toString())
+        etToken.setText(editing.token)
         swSchedule.isChecked = editing.scheduleEnabled
         schedulePanel.visibility = if (editing.scheduleEnabled) View.VISIBLE else View.GONE
         chipIds.forEach { (day, chipId) ->
@@ -98,6 +104,8 @@ object DeviceEditDialog {
                 tilHost.error = null
                 tilMac.error = null
                 tilPort.error = null
+                tilAgentPort.error = null
+                tilToken.error = null
                 tvFormError.visibility = View.GONE
 
                 val name = etName.text?.toString()?.trim().orEmpty()
@@ -126,6 +134,28 @@ object DeviceEditDialog {
                     return@setOnClickListener
                 }
 
+                // v2.0.0: PC 에이전트 포트(기본 47890)와 비밀 토큰
+                val agentPortText = etAgentPort.text?.toString()?.trim().orEmpty()
+                val agentPort: Int = if (agentPortText.isEmpty()) {
+                    PcDevice.DEFAULT_AGENT_PORT
+                } else {
+                    agentPortText.toIntOrNull() ?: 0
+                }
+                if (agentPort !in 1..65535) {
+                    tilAgentPort.error = "1~65535 사이 숫자를 입력해 주세요. (기본 47890)"
+                    return@setOnClickListener
+                }
+
+                val token = etToken.text?.toString()?.trim().orEmpty()
+                if (token.any { it.isWhitespace() }) {
+                    tilToken.error = "토큰에는 공백이 없어야 합니다. PC 화면의 32자 토큰을 그대로 붙여넣어 주세요."
+                    return@setOnClickListener
+                }
+                if (token.isNotEmpty() && host.isEmpty()) {
+                    showFormError(tvFormError, activity, "비밀 토큰을 쓰려면 호스트(DDNS 또는 IP)도 함께 입력해 주세요.")
+                    return@setOnClickListener
+                }
+
                 val selectedDays = mutableSetOf<Int>()
                 chipIds.forEach { (day, chipId) ->
                     if (view.findViewById<Chip>(chipId).isChecked) {
@@ -151,7 +181,9 @@ object DeviceEditDialog {
                     scheduleEnabled = scheduleOn,
                     scheduleHour = hour,
                     scheduleMinute = minute,
-                    scheduleDays = selectedDays
+                    scheduleDays = selectedDays,
+                    agentPort = agentPort,
+                    token = token
                 )
                 store.upsertDevice(updated)
                 WakeScheduler.rescheduleDevice(activity, updated)

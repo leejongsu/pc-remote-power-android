@@ -2,7 +2,7 @@ package kr.jongsu.pcremotepower
 
 import org.json.JSONObject
 
-/** WOL 전송 이력 한 건 (최대 20건 보관). */
+/** 전원 켜기·끄기 실행 이력 한 건 (최대 20건 보관). */
 data class WakeLog(
     val id: Long,
     val deviceId: String,
@@ -13,7 +13,12 @@ data class WakeLog(
     val createdAt: Long
 ) {
     val sourceLabel: String
-        get() = if (source == SOURCE_SCHEDULE) "예약" else "수동"
+        get() = when (source) {
+            SOURCE_SCHEDULE -> "예약"
+            SOURCE_SHUTDOWN -> "원격 종료"
+            SOURCE_CANCEL -> "종료 취소"
+            else -> "수동"
+        }
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -27,6 +32,8 @@ data class WakeLog(
     companion object {
         const val SOURCE_MANUAL = "manual"
         const val SOURCE_SCHEDULE = "schedule"
+        const val SOURCE_SHUTDOWN = "shutdown"
+        const val SOURCE_CANCEL = "cancel"
 
         fun forDevice(device: PcDevice, ok: Boolean, detail: String, source: String): WakeLog {
             val now = System.currentTimeMillis()

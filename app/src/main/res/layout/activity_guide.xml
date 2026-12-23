@@ -292,6 +292,40 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            app:cardBackgroundColor="@color/app_card"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="7단계 · 실시간 상태 확인과 원격 끄기 (v2.0 PC 에이전트)"
+                    android:textColor="@color/app_text"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="① PC에서 pc-power-agent-v2.0.zip 을 풀고 install_agent.bat 을 두 번 눌러 실행합니다. (Python 3 필요)&#10;&#10;② 화면에 나온 32자 비밀 토큰을 폰 앱의 PC [설정] → 비밀 토큰에 붙여넣습니다. 에이전트 포트는 47890 그대로 둡니다.&#10;&#10;③ ipTIME N104Q [포트포워드 설정]에 1줄 추가: TCP 47890 → 192.168.0.61:47890. (KT 공유기 DMZ 는 이미 열린 상태)&#10;&#10;이제 앱을 열면 PC 카드에 🟢 켜짐 (가동 시간) 또는 ⚪ 꺼짐이 표시되고, [전원 끄기]를 누르면 확인 창 뒤 10초 유예(종료 취소 가능)로 PC가 종료됩니다."
+                    android:textColor="@color/app_quiet"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnGuideClose"
             style="@style/Widget.Material3.Button"

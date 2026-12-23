@@ -18,7 +18,7 @@
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="PC 이름">
+            android:hint="PC 표시 이름 (예: 사무실 PC)">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etName"
@@ -91,6 +91,55 @@
                     android:singleLine="true" />
             </com.google.android.material.textfield.TextInputLayout>
         </LinearLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/tilAgentPort"
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:hint="에이전트 포트 (TCP · 기본 47890)"
+            app:helperText="PC 에이전트(pc_power_agent.py)가 듣는 포트 · 비우면 47890"
+            app:helperTextEnabled="true">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etAgentPort"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="number"
+                android:maxLength="5"
+                android:singleLine="true" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/tilToken"
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:hint="비밀 토큰 (32자)"
+            app:endIconMode="password_toggle"
+            app:helperText="install_agent.bat 실행 때 나온 TOKEN 을 붙여넣기 · 비우면 켜기(WOL)만 동작"
+            app:helperTextEnabled="true">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etToken"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="textPassword"
+                android:maxLength="80"
+                android:singleLine="true"
+                android:importantForAutofill="no" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:lineSpacingExtra="2dp"
+            android:text="에이전트를 설정하면 앱에서 실시간 켜짐/꺼짐 상태를 보고 10초 유예로 원격 종료할 수 있습니다."
+            android:textColor="@color/app_quiet"
+            android:textSize="12sp" />
 
         <LinearLayout
             android:layout_width="match_parent"

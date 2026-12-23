@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.LayoutInflater
@@ -14,11 +16,14 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -28,8 +33,31 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var store: DeviceStore
     private val executor = Executors.newSingleThreadExecutor()
+    private val downloadExecutor = Executors.newSingleThreadExecutor()
+    private val handler = Handler(Looper.getMainLooper())
     private val timeFormat = SimpleDateFormat("MM-dd HH:mm:ss", Locale.KOREA)
     private val wakeButtons = mutableMapOf<String, MaterialButton>()
+
+    // v2.0.0: PC 카드별 실시간 상태·원격 종료 UI
+    private class DeviceHolder(
+        val badge: TextView,
+        val detail: TextView,
+        val powerRow: View,
+        val btnPowerOff: MaterialButton,
+        val btnCancel: MaterialButton
+    )
+
+    private val holders = mutableMapOf<String, DeviceHolder>()
+    private val statusMap = mutableMapOf<String, StatusCheck>()
+    private val checkingIds = mutableSetOf<String>()
+    private val countdownRemaining = mutableMapOf<String, Int>()
+    private val countdownTasks = mutableMapOf<String, Runnable>()
+
+    // v2.0.0: 앱 업데이트
+    private lateinit var tvVersion: TextView
+    private lateinit var btnCheckUpdate: MaterialButton
+    private var downloadingUpdate = false
+    private var pendingInstallFile: File? = null
 
     private lateinit var resultCard: MaterialCardView
     private lateinit var tvResult: TextView
@@ -62,9 +90,16 @@ class MainActivity : AppCompatActivity() {
         tvBatteryStatus = findViewById(R.id.tvBatteryStatus)
         btnExactAlarm = findViewById(R.id.btnExactAlarm)
         btnBattery = findViewById(R.id.btnBattery)
+        tvVersion = findViewById(R.id.tvVersion)
+        btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
+
+        tvVersion.text = "현재 버전 v${currentVersionName()}"
 
         findViewById<MaterialButton>(R.id.btnAddDevice).setOnClickListener {
-            DeviceEditDialog.show(this, null) { refreshAll() }
+            DeviceEditDialog.show(this, null) {
+                refreshAll()
+                refreshStatuses()
+            }
         }
         findViewById<MaterialButton>(R.id.btnHeroGuide).setOnClickListener {
             startActivity(Intent(this, GuideActivity::class.java))
@@ -72,6 +107,10 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.btnOpenGuide).setOnClickListener {
             startActivity(Intent(this, GuideActivity::class.java))
         }
+        findViewById<MaterialButton>(R.id.btnRefreshStatus).setOnClickListener {
+            refreshStatuses()
+        }
+        btnCheckUpdate.setOnClickListener { checkForUpdates() }
         btnExactAlarm.setOnClickListener { openExactAlarmSettings() }
         btnBattery.setOnClickListener { requestIgnoreBatteryOptimization() }
 
@@ -83,11 +122,15 @@ class MainActivity : AppCompatActivity() {
         // 화면에 돌아오면 권한 상태와 예약 알람을 최신 상태로 맞춥니다.
         WakeScheduler.rescheduleAll(this)
         refreshAll()
+        refreshStatuses()
+        tryInstallPendingApk()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacksAndMessages(null)
         executor.shutdownNow()
+        downloadExecutor.shutdownNow()
     }
 
     private fun applyWindowInsets(root: View) {
@@ -145,6 +188,7 @@ class MainActivity : AppCompatActivity() {
         val devices = store.loadDevices()
         deviceContainer.removeAllViews()
         wakeButtons.clear()
+        holders.clear()
         tvDeviceCount.text = "${devices.size}대"
 
         val inflater = LayoutInflater.from(this)
@@ -177,14 +221,413 @@ class MainActivity : AppCompatActivity() {
             }
 
             btnEdit.setOnClickListener {
-                DeviceEditDialog.show(this, device) { refreshAll() }
+                DeviceEditDialog.show(this, device) {
+                    refreshAll()
+                    refreshStatuses()
+                }
             }
             btnWake.setOnClickListener { wakeNow(device) }
             wakeButtons[device.id] = btnWake
 
+            val holder = DeviceHolder(
+                badge = item.findViewById(R.id.tvStatusBadge),
+                detail = item.findViewById(R.id.tvStatusDetail),
+                powerRow = item.findViewById(R.id.powerRow),
+                btnPowerOff = item.findViewById(R.id.btnPowerOff),
+                btnCancel = item.findViewById(R.id.btnCancelShutdown)
+            )
+            holder.btnPowerOff.setOnClickListener { confirmPowerOff(device) }
+            holder.btnCancel.setOnClickListener { cancelShutdownRequest(device) }
+            holders[device.id] = holder
+
             deviceContainer.addView(item)
+            updateDeviceViews(device)
         }
     }
+
+    // ---- v2.0.0: 실시간 상태 확인 ------------------------------------------
+
+    /** 설정된 모든 PC에 GET /status 를 보내 카드 배지를 갱신합니다. (기본 타임아웃 3초) */
+    private fun refreshStatuses() {
+        val devices = store.loadDevices()
+        val validIds = devices.map { it.id }.toSet()
+        statusMap.keys.retainAll(validIds)
+        devices.forEach { device ->
+            if (!device.hasAgent) {
+                checkingIds.remove(device.id)
+                statusMap[device.id] = StatusCheck.Unconfigured
+                updateDeviceViews(device)
+                return@forEach
+            }
+            if (checkingIds.contains(device.id)) return@forEach
+            checkingIds.add(device.id)
+            statusMap[device.id] = StatusCheck.Checking
+            updateDeviceViews(device)
+            val snapshot = device
+            executor.execute {
+                val result = PowerAgentClient.fetchStatus(snapshot)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    checkingIds.remove(snapshot.id)
+                    // 그사이 설정이 바뀌었으면 이전 토큰으로 받은 결과를 버립니다.
+                    val current = store.loadDevices().firstOrNull { it.id == snapshot.id } ?: return@runOnUiThread
+                    if (!current.hasAgent) {
+                        statusMap[current.id] = StatusCheck.Unconfigured
+                    } else if (current.host != snapshot.host || current.token != snapshot.token || current.agentPort != snapshot.agentPort) {
+                        // 새 설정으로 다시 확인하도록 비웁니다.
+                        statusMap.remove(current.id)
+                        refreshStatuses()
+                        return@runOnUiThread
+                    } else {
+                        statusMap[current.id] = result
+                    }
+                    updateDeviceViews(current)
+                }
+            }
+        }
+    }
+
+    private fun updateDeviceViews(device: PcDevice) {
+        val holder = holders[device.id] ?: return
+        val remaining = countdownRemaining[device.id]
+        if (remaining != null) {
+            holder.badge.text = "⏳ ${remaining}초 뒤 종료합니다…"
+            holder.badge.setTextColor(ContextCompat.getColor(this, R.color.status_err))
+            holder.detail.text = "종료를 멈추려면 [종료 취소]를 누르세요. (10초 유예)"
+            holder.detail.visibility = View.VISIBLE
+            holder.powerRow.visibility = View.VISIBLE
+            holder.btnPowerOff.visibility = View.GONE
+            holder.btnCancel.visibility = View.VISIBLE
+            holder.btnCancel.isEnabled = true
+            holder.btnCancel.text = "종료 취소 ($remaining)"
+            return
+        }
+
+        holder.btnPowerOff.visibility = View.VISIBLE
+        holder.btnCancel.visibility = View.GONE
+        holder.btnPowerOff.text = "전원 끄기"
+
+        val status = if (!device.hasAgent) StatusCheck.Unconfigured else (statusMap[device.id] ?: StatusCheck.Checking)
+        when (status) {
+            is StatusCheck.Unconfigured -> {
+                holder.badge.text = "⚪ 꺼짐 / 켜짐 확인 안 함 (에이전트 미설정)"
+                holder.badge.setTextColor(ContextCompat.getColor(this, R.color.app_quiet))
+                holder.detail.text = "PC 에이전트의 비밀 토큰을 설정하면 실시간 상태와 원격 끄기를 쓸 수 있어요. 지금은 켜기(WOL)만 동작합니다."
+                holder.detail.visibility = View.VISIBLE
+                holder.powerRow.visibility = View.GONE
+            }
+            is StatusCheck.Checking -> {
+                holder.badge.text = "⏳ 확인 중..."
+                holder.badge.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
+                holder.detail.visibility = View.GONE
+                holder.powerRow.visibility = View.VISIBLE
+                holder.btnPowerOff.isEnabled = false
+            }
+            is StatusCheck.On -> {
+                val uptime = formatUptime(status.uptimeSec)
+                holder.badge.text = if (status.hostname.isNotBlank()) {
+                    "🟢 켜짐 (가동 $uptime · ${status.hostname})"
+                } else {
+                    "🟢 켜짐 (가동 $uptime)"
+                }
+                holder.badge.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
+                holder.detail.text = "에이전트 응답 정상" + if (status.version.isNotBlank()) " · v${status.version}" else ""
+                holder.detail.visibility = View.VISIBLE
+                holder.powerRow.visibility = View.VISIBLE
+                holder.btnPowerOff.isEnabled = true
+                holder.btnPowerOff.text = "전원 끄기 (10초 뒤 종료)"
+            }
+            is StatusCheck.Off -> {
+                holder.badge.text = "⚪ 꺼짐 (또는 미연결)"
+                holder.badge.setTextColor(ContextCompat.getColor(this, R.color.app_quiet))
+                holder.detail.text = status.reason.ifBlank { "PC가 꺼져 있거나 에이전트에 닿지 않습니다." }
+                holder.detail.visibility = View.VISIBLE
+                holder.powerRow.visibility = View.VISIBLE
+                holder.btnPowerOff.isEnabled = false
+            }
+        }
+    }
+
+    // ---- v2.0.0: 원격 끄기 (확인 팝업 → 10초 유예 → 취소) --------------------
+
+    private fun confirmPowerOff(device: PcDevice) {
+        if (!device.hasAgent) {
+            showResult(false, "에이전트 포트와 비밀 토큰을 먼저 설정해 주세요.")
+            return
+        }
+        val label = device.name.ifBlank { "PC" }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("원격 종료")
+            .setMessage(
+                "정말 ${label}를 끌까요?\n\n" +
+                    "확인하면 ${AgentDefaults.SHUTDOWN_DELAY_SEC}초 뒤에 종료되고, " +
+                    "그동안 카드의 [종료 취소] 버튼으로 멈출 수 있습니다."
+            )
+            .setPositiveButton("끄기") { _, _ -> requestShutdown(device) }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    private fun requestShutdown(device: PcDevice) {
+        val holder = holders[device.id]
+        holder?.btnPowerOff?.isEnabled = false
+        holder?.btnPowerOff?.text = "종료 요청 중…"
+        executor.execute {
+            val result = PowerAgentClient.shutdown(device, AgentDefaults.SHUTDOWN_DELAY_SEC)
+            store.addLog(WakeLog.forDevice(device, result.ok, result.message, WakeLog.SOURCE_SHUTDOWN))
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (result.ok) {
+                    showResult(true, "원격 종료 요청 · ${result.message}")
+                } else {
+                    showResult(false, "원격 종료 실패 · ${result.message}")
+                }
+                renderLogs()
+                if (result.ok) {
+                    startCountdown(device)
+                } else {
+                    updateDeviceViews(device)
+                }
+            }
+        }
+    }
+
+    private fun startCountdown(device: PcDevice) {
+        stopCountdown(device.id)
+        countdownRemaining[device.id] = AgentDefaults.SHUTDOWN_DELAY_SEC
+        updateDeviceViews(device)
+        scheduleCountdownTick(device)
+    }
+
+    private fun scheduleCountdownTick(device: PcDevice) {
+        val runnable = Runnable {
+            if (isFinishing || isDestroyed) return@Runnable
+            val remaining = (countdownRemaining[device.id] ?: 0) - 1
+            if (remaining > 0) {
+                countdownRemaining[device.id] = remaining
+                updateDeviceViews(device)
+                scheduleCountdownTick(device)
+            } else {
+                countdownRemaining.remove(device.id)
+                countdownTasks.remove(device.id)
+                onCountdownFinished(device)
+            }
+        }
+        countdownTasks[device.id] = runnable
+        handler.postDelayed(runnable, 1000L)
+    }
+
+    private fun stopCountdown(deviceId: String) {
+        countdownTasks.remove(deviceId)?.let { handler.removeCallbacks(it) }
+        countdownRemaining.remove(deviceId)
+    }
+
+    private fun onCountdownFinished(device: PcDevice) {
+        val holder = holders[device.id] ?: return
+        holder.badge.text = "⚪ 꺼짐 (종료 요청 완료)"
+        holder.badge.setTextColor(ContextCompat.getColor(this, R.color.app_quiet))
+        holder.detail.text = "10초 유예가 끝나 PC가 종료되었습니다. 다시 켜려면 [지금 전원 켜기]를 누르세요."
+        holder.detail.visibility = View.VISIBLE
+        holder.powerRow.visibility = View.VISIBLE
+        holder.btnPowerOff.visibility = View.VISIBLE
+        holder.btnPowerOff.isEnabled = false
+        holder.btnPowerOff.text = "전원 끄기"
+        holder.btnCancel.visibility = View.GONE
+        // PC가 꺼진 뒤 실제 상태를 잠시 후 다시 확인합니다.
+        handler.postDelayed({
+            if (!isFinishing && !isDestroyed) refreshStatuses()
+        }, 8000L)
+    }
+
+    private fun cancelShutdownRequest(device: PcDevice) {
+        val holder = holders[device.id]
+        holder?.btnCancel?.isEnabled = false
+        holder?.btnCancel?.text = "취소 중…"
+        executor.execute {
+            val result = PowerAgentClient.cancelShutdown(device)
+            store.addLog(WakeLog.forDevice(device, result.ok, result.message, WakeLog.SOURCE_CANCEL))
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (result.ok) {
+                    showResult(true, "종료 취소 · ${result.message}")
+                } else {
+                    showResult(false, "종료 취소 실패 · ${result.message}")
+                }
+                renderLogs()
+                if (result.ok) {
+                    stopCountdown(device.id)
+                    updateDeviceViews(device)
+                    refreshStatuses()
+                } else {
+                    updateDeviceViews(device)
+                }
+            }
+        }
+    }
+
+    // ---- v2.0.0: 앱 업데이트 확인 -------------------------------------------
+
+    private fun currentVersionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "2.0.0"
+    } catch (e: Exception) {
+        "2.0.0"
+    }
+
+    private fun checkForUpdates() {
+        if (downloadingUpdate) return
+        val current = currentVersionName()
+        btnCheckUpdate.isEnabled = false
+        btnCheckUpdate.text = "🔄 확인 중…"
+        executor.execute {
+            val result = UpdateChecker.check(current)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                btnCheckUpdate.isEnabled = true
+                btnCheckUpdate.text = "🔄 업데이트 확인"
+                when (result) {
+                    is UpdateCheckResult.UpToDate -> showInfoDialog(
+                        "업데이트 확인",
+                        "지금이 최신 버전입니다. (v${result.version})"
+                    )
+                    is UpdateCheckResult.Failed -> showUpdateFailedDialog(result.message, current)
+                    is UpdateCheckResult.Available -> showUpdateAvailableDialog(result.info)
+                }
+            }
+        }
+    }
+
+    private fun showUpdateFailedDialog(message: String, current: String) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("업데이트 확인")
+            .setMessage(
+                "$message\n\n현재 버전: v$current\n" +
+                    "GitHub 릴리스 페이지를 브라우저에서 열어 직접 받아 보실 수 있습니다."
+            )
+            .setPositiveButton("브라우저에서 열기") { _, _ -> openBrowser(UpdateChecker.RELEASES_PAGE) }
+            .setNegativeButton("닫기", null)
+            .show()
+    }
+
+    private fun showUpdateAvailableDialog(info: UpdateInfo) {
+        val message = buildString {
+            append("현재 버전: v").append(currentVersionName()).append('\n')
+            append("새 버전: v").append(info.version).append("\n\n")
+            if (info.apkUrl == null) {
+                append("이 릴리스에는 APK 파일이 없습니다. 릴리스 페이지에서 받아 주세요.")
+            } else {
+                append("탭 한 번으로 APK를 내려받은 뒤 설치 화면을 엽니다.\n")
+                append("(처음에는 '이 출처의 앱 설치'를 허용해 주셔야 합니다.)")
+            }
+            if (info.notes.isNotBlank()) {
+                append("\n\n").append(info.notes.take(600))
+            }
+        }
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle("새 버전 v${info.version}")
+            .setMessage(message)
+            .setNegativeButton("나중에", null)
+        if (info.apkUrl != null) {
+            builder.setPositiveButton("다운로드 및 설치") { _, _ -> startUpdateDownload(info) }
+        } else {
+            builder.setPositiveButton("릴리스 페이지 열기") { _, _ -> openBrowser(info.htmlUrl) }
+        }
+        builder.show()
+    }
+
+    private fun startUpdateDownload(info: UpdateInfo) {
+        val url = info.apkUrl ?: return
+        if (downloadingUpdate) return
+        downloadingUpdate = true
+        btnCheckUpdate.isEnabled = false
+        btnCheckUpdate.text = "⬇ 내려받는 중… 0%"
+        val fileName = info.apkName?.takeIf { it.endsWith(".apk", ignoreCase = true) }
+            ?: "pc-remote-power-v${info.version}.apk"
+        val dest = File(File(cacheDir, "update"), fileName)
+        downloadExecutor.execute {
+            val (ok, detail) = UpdateChecker.downloadApk(url, dest) { percent ->
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        btnCheckUpdate.text = "⬇ 내려받는 중… ${percent}%"
+                    }
+                }
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                downloadingUpdate = false
+                btnCheckUpdate.isEnabled = true
+                btnCheckUpdate.text = "🔄 업데이트 확인"
+                if (ok) {
+                    pendingInstallFile = dest
+                    tryInstallPendingApk()
+                } else {
+                    MaterialAlertDialogBuilder(this)
+                        .setTitle("다운로드 실패")
+                        .setMessage("$detail\n\n브라우저에서 릴리스 페이지를 열어 직접 받아 보실 수 있습니다.")
+                        .setPositiveButton("브라우저에서 열기") { _, _ -> openBrowser(info.htmlUrl) }
+                        .setNegativeButton("닫기", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun tryInstallPendingApk() {
+        val file = pendingInstallFile ?: return
+        if (!file.exists()) {
+            pendingInstallFile = null
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("설치 권한 허용")
+                .setMessage("업데이트 APK를 설치하려면 이 앱의 '출처를 알 수 없는 앱 설치' 권한이 필요합니다.\n\n[설정으로 이동]을 누른 뒤 '허용'을 켜고 뒤로 돌아오면 설치 화면이 열립니다.")
+                .setPositiveButton("설정으로 이동") { _, _ ->
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (e: Exception) {
+                        openAppDetailsSettings()
+                    }
+                }
+                .setNegativeButton("취소") { _, _ -> pendingInstallFile = null }
+                .show()
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            pendingInstallFile = null
+            startActivity(intent)
+        } catch (e: Exception) {
+            pendingInstallFile = null
+            showInfoDialog("설치 화면을 열지 못했습니다", "${e.message ?: "알 수 없는 오류"}\n\n${file.absolutePath}")
+        }
+    }
+
+    private fun showInfoDialog(title: String, message: String) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("확인", null)
+            .show()
+    }
+
+    private fun openBrowser(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            showResult(false, "브라우저를 열 수 없습니다: $url")
+        }
+    }
+
+    // ---- WOL 켜기 (v1.0 기능 그대로) -----------------------------------------
 
     private fun wakeNow(device: PcDevice) {
         if (!device.isReady) {
@@ -207,6 +650,8 @@ class MainActivity : AppCompatActivity() {
                 renderDevices()
                 renderLogs()
                 showResult(result.ok, result.detail)
+                // 켜는 신호를 보냈으니 상태를 다시 확인합니다.
+                refreshStatuses()
             }
         }
     }

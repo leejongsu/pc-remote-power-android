@@ -8,6 +8,10 @@ import java.util.UUID
 
 /**
  * PC 프로필 한 대. scheduleDays는 java.util.Calendar의 요일 상수(SUNDAY=1 ~ SATURDAY=7) 집합입니다.
+ *
+ * v2.0.0에서 추가된 agentPort·token 은 PC 에이전트(pc_power_agent.py)의 실시간 상태 확인과
+ * 원격 끄기에 쓰입니다. 예전에 저장된 JSON에 이 값들이 없으면 기본값(47890, 빈 토큰)으로 읽어
+ * 기존 설정은 그대로 유지됩니다.
  */
 data class PcDevice(
     val id: String,
@@ -18,11 +22,17 @@ data class PcDevice(
     var scheduleEnabled: Boolean,
     var scheduleHour: Int,
     var scheduleMinute: Int,
-    var scheduleDays: Set<Int>
+    var scheduleDays: Set<Int>,
+    var agentPort: Int = DEFAULT_AGENT_PORT,
+    var token: String = ""
 ) {
     /** 호스트와 MAC 주소가 모두 올바를 때만 실제로 WOL 신호를 보낼 수 있습니다. */
     val isReady: Boolean
         get() = host.isNotBlank() && MacUtils.normalizeMac(mac) != null
+
+    /** 호스트와 비밀 토큰이 모두 있을 때 실시간 상태 확인·원격 끄기(에이전트)를 쓸 수 있습니다. */
+    val hasAgent: Boolean
+        get() = host.isNotBlank() && token.isNotBlank() && agentPort in 1..65535
 
     fun toJson(): JSONObject {
         val days = JSONArray()
@@ -37,9 +47,13 @@ data class PcDevice(
             .put("scheduleHour", scheduleHour)
             .put("scheduleMinute", scheduleMinute)
             .put("scheduleDays", days)
+            .put("agentPort", agentPort)
+            .put("token", token)
     }
 
     companion object {
+        const val DEFAULT_AGENT_PORT = 47890
+
         fun fromJson(obj: JSONObject): PcDevice {
             val days = mutableSetOf<Int>()
             val arr = obj.optJSONArray("scheduleDays")
@@ -49,6 +63,7 @@ data class PcDevice(
                     if (day in 1..7) days.add(day)
                 }
             }
+            val savedAgentPort = obj.optInt("agentPort", DEFAULT_AGENT_PORT)
             return PcDevice(
                 id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
                 name = obj.optString("name", "내 PC"),
@@ -58,7 +73,9 @@ data class PcDevice(
                 scheduleEnabled = obj.optBoolean("scheduleEnabled", false),
                 scheduleHour = obj.optInt("scheduleHour", 8).coerceIn(0, 23),
                 scheduleMinute = obj.optInt("scheduleMinute", 50).coerceIn(0, 59),
-                scheduleDays = if (days.isEmpty()) weekdays() else days
+                scheduleDays = if (days.isEmpty()) weekdays() else days,
+                agentPort = if (savedAgentPort in 1..65535) savedAgentPort else DEFAULT_AGENT_PORT,
+                token = obj.optString("token", "").trim()
             )
         }
 
@@ -81,7 +98,9 @@ data class PcDevice(
                 scheduleEnabled = true,
                 scheduleHour = 8,
                 scheduleMinute = 50,
-                scheduleDays = weekdays()
+                scheduleDays = weekdays(),
+                agentPort = DEFAULT_AGENT_PORT,
+                token = ""
             ),
             PcDevice(
                 id = "preset-work-laptop",
@@ -92,7 +111,9 @@ data class PcDevice(
                 scheduleEnabled = false,
                 scheduleHour = 9,
                 scheduleMinute = 0,
-                scheduleDays = weekdays()
+                scheduleDays = weekdays(),
+                agentPort = DEFAULT_AGENT_PORT,
+                token = ""
             )
         )
 
@@ -105,7 +126,9 @@ data class PcDevice(
             scheduleEnabled = false,
             scheduleHour = 8,
             scheduleMinute = 50,
-            scheduleDays = weekdays()
+            scheduleDays = weekdays(),
+            agentPort = DEFAULT_AGENT_PORT,
+            token = ""
         )
     }
 }
