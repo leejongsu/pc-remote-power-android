@@ -15,10 +15,10 @@ object AgentDefaults {
 
 /**
  * PC 카드에 표시할 실시간 상태.
- * - Unconfigured: 에이전트 포트/비밀 토큰이 없어 기존 WOL 켜기만 동작
- * - Checking: 상태 요청 중 (⏳ 확인 중...)
- * - On: 에이전트가 응답 (🟢 켜짐)
- * - Off: 응답 없음/꺼짐/토큰 불일치 (⚪ 꺼짐 또는 미연결)
+ * - Unconfigured: 에이전트 포트/비밀 토큰이 없어 기존 WOL 켜기만 동작 (회색 #94A3B8)
+ * - Checking: 상태 요청 중 (주황 #D97706 "확인 중…")
+ * - On: 에이전트가 응답 (초록 #16A34A "켜짐")
+ * - Off: 응답 없음/꺼짐/토큰 불일치 (빨강 #DC2626 "꺼짐 (또는 미연결)")
  */
 sealed class StatusCheck {
     object Unconfigured : StatusCheck()

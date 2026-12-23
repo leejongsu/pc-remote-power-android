@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v2.0.1: 상태 배지의 색 원. 흰색으로 그려 두고 코드에서 backgroundTintList 로 칠합니다.
+     켜짐=초록(#16A34A) · 꺼짐/미연결=빨강(#DC2626) · 확인 중=주황(#D97706) · 미설정=회색(#94A3B8) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#FFFFFF" />
+    <size
+        android:width="12dp"
+        android:height="12dp" />
+</shape>

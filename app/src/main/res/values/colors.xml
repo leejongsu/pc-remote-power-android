@@ -21,9 +21,11 @@
     <color name="hero_button_text">#111214</color>
     <color name="hero_outline">#66FFFFFF</color>
 
+    <!-- v2.0.1: 상태 색 — 켜짐=초록 · 확인 중=주황/앰버 · 꺼짐/미연결=빨강 · 미설정=회색 -->
     <color name="status_ok">#16A34A</color>
-    <color name="status_warn">#B45309</color>
+    <color name="status_warn">#D97706</color>
     <color name="status_err">#DC2626</color>
+    <color name="status_muted">#94A3B8</color>
 
     <color name="icon_bg">#14181F</color>
 </resources>

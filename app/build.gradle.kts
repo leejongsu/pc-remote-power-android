@@ -11,8 +11,8 @@ android {
         applicationId = "kr.jongsu.pcremotepower"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.0.1"
     }
 
     // v2.0.0: GitHub Actions 러너가 매번 새 임시 키를 만드는 문제를 막기 위해

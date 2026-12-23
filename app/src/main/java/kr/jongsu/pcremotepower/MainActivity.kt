@@ -3,6 +3,7 @@ package kr.jongsu.pcremotepower
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -39,7 +40,10 @@ class MainActivity : AppCompatActivity() {
     private val wakeButtons = mutableMapOf<String, MaterialButton>()
 
     // v2.0.0: PC 카드별 실시간 상태·원격 종료 UI
+    // v2.0.1: 상태 색(켜짐=초록·꺼짐=빨강)을 카드 왼쪽 점(dot)과 배지 원·글씨에 함께 적용
     private class DeviceHolder(
+        val dot: TextView,
+        val badgeDot: View,
         val badge: TextView,
         val detail: TextView,
         val powerRow: View,
@@ -203,11 +207,11 @@ class MainActivity : AppCompatActivity() {
             val btnWake = item.findViewById<MaterialButton>(R.id.btnWakeDevice)
 
             tvName.text = device.name.ifBlank { "이름 없는 PC" }
+            // v2.0.1: 왼쪽 점(tvDeviceDot)의 색은 호스트 입력 여부가 아니라 실시간 상태에 맞춰
+            // updateDeviceViews() 에서 정합니다(켜짐=초록 · 꺼짐=빨강 · 확인 중=주황 · 미설정=회색).
             if (device.isReady) {
-                tvDot.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
                 tvMeta.text = "${device.host}:${device.port} · ${device.mac}"
             } else {
-                tvDot.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
                 tvMeta.text = "호스트와 MAC 주소를 입력하면 원격 켜기가 활성화됩니다"
             }
 
@@ -230,6 +234,8 @@ class MainActivity : AppCompatActivity() {
             wakeButtons[device.id] = btnWake
 
             val holder = DeviceHolder(
+                dot = tvDot,
+                badgeDot = item.findViewById(R.id.statusBadgeDot),
                 badge = item.findViewById(R.id.tvStatusBadge),
                 detail = item.findViewById(R.id.tvStatusDetail),
                 powerRow = item.findViewById(R.id.powerRow),
@@ -287,12 +293,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * v2.0.1: 상태 색을 카드 왼쪽 점(tvDeviceDot) · 배지 색 원 · 배지 글씨에 한 번에 적용합니다.
+     * 켜짐=초록(#16A34A) · 꺼짐/미연결=빨강(#DC2626) · 확인 중=주황(#D97706) · 미설정=회색(#94A3B8)
+     */
+    private fun applyStatusColor(holder: DeviceHolder, colorRes: Int) {
+        val color = ContextCompat.getColor(this, colorRes)
+        holder.dot.setTextColor(color)
+        holder.badge.setTextColor(color)
+        holder.badgeDot.backgroundTintList = ColorStateList.valueOf(color)
+    }
+
     private fun updateDeviceViews(device: PcDevice) {
         val holder = holders[device.id] ?: return
         val remaining = countdownRemaining[device.id]
         if (remaining != null) {
-            holder.badge.text = "⏳ ${remaining}초 뒤 종료합니다…"
-            holder.badge.setTextColor(ContextCompat.getColor(this, R.color.status_err))
+            holder.badge.text = "${remaining}초 뒤 종료합니다…"
+            applyStatusColor(holder, R.color.status_err)
             holder.detail.text = "종료를 멈추려면 [종료 취소]를 누르세요. (10초 유예)"
             holder.detail.visibility = View.VISIBLE
             holder.powerRow.visibility = View.VISIBLE
@@ -310,15 +327,15 @@ class MainActivity : AppCompatActivity() {
         val status = if (!device.hasAgent) StatusCheck.Unconfigured else (statusMap[device.id] ?: StatusCheck.Checking)
         when (status) {
             is StatusCheck.Unconfigured -> {
-                holder.badge.text = "⚪ 꺼짐 / 켜짐 확인 안 함 (에이전트 미설정)"
-                holder.badge.setTextColor(ContextCompat.getColor(this, R.color.app_quiet))
+                holder.badge.text = "켜짐 확인 안 함 (에이전트 미설정)"
+                applyStatusColor(holder, R.color.status_muted)
                 holder.detail.text = "PC 에이전트의 비밀 토큰을 설정하면 실시간 상태와 원격 끄기를 쓸 수 있어요. 지금은 켜기(WOL)만 동작합니다."
                 holder.detail.visibility = View.VISIBLE
                 holder.powerRow.visibility = View.GONE
             }
             is StatusCheck.Checking -> {
-                holder.badge.text = "⏳ 확인 중..."
-                holder.badge.setTextColor(ContextCompat.getColor(this, R.color.status_warn))
+                holder.badge.text = "확인 중…"
+                applyStatusColor(holder, R.color.status_warn)
                 holder.detail.visibility = View.GONE
                 holder.powerRow.visibility = View.VISIBLE
                 holder.btnPowerOff.isEnabled = false
@@ -326,11 +343,11 @@ class MainActivity : AppCompatActivity() {
             is StatusCheck.On -> {
                 val uptime = formatUptime(status.uptimeSec)
                 holder.badge.text = if (status.hostname.isNotBlank()) {
-                    "🟢 켜짐 (가동 $uptime · ${status.hostname})"
+                    "켜짐 (가동 $uptime · ${status.hostname})"
                 } else {
-                    "🟢 켜짐 (가동 $uptime)"
+                    "켜짐 (가동 $uptime)"
                 }
-                holder.badge.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
+                applyStatusColor(holder, R.color.status_ok)
                 holder.detail.text = "에이전트 응답 정상" + if (status.version.isNotBlank()) " · v${status.version}" else ""
                 holder.detail.visibility = View.VISIBLE
                 holder.powerRow.visibility = View.VISIBLE
@@ -338,8 +355,8 @@ class MainActivity : AppCompatActivity() {
                 holder.btnPowerOff.text = "전원 끄기 (10초 뒤 종료)"
             }
             is StatusCheck.Off -> {
-                holder.badge.text = "⚪ 꺼짐 (또는 미연결)"
-                holder.badge.setTextColor(ContextCompat.getColor(this, R.color.app_quiet))
+                holder.badge.text = "꺼짐 (또는 미연결)"
+                applyStatusColor(holder, R.color.status_err)
                 holder.detail.text = status.reason.ifBlank { "PC가 꺼져 있거나 에이전트에 닿지 않습니다." }
                 holder.detail.visibility = View.VISIBLE
                 holder.powerRow.visibility = View.VISIBLE
@@ -424,8 +441,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun onCountdownFinished(device: PcDevice) {
         val holder = holders[device.id] ?: return
-        holder.badge.text = "⚪ 꺼짐 (종료 요청 완료)"
-        holder.badge.setTextColor(ContextCompat.getColor(this, R.color.app_quiet))
+        holder.badge.text = "꺼짐 (종료 요청 완료)"
+        applyStatusColor(holder, R.color.status_err)
         holder.detail.text = "10초 유예가 끝나 PC가 종료되었습니다. 다시 켜려면 [지금 전원 켜기]를 누르세요."
         holder.detail.visibility = View.VISIBLE
         holder.powerRow.visibility = View.VISIBLE
@@ -468,9 +485,9 @@ class MainActivity : AppCompatActivity() {
     // ---- v2.0.0: 앱 업데이트 확인 -------------------------------------------
 
     private fun currentVersionName(): String = try {
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "2.0.0"
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "2.0.1"
     } catch (e: Exception) {
-        "2.0.0"
+        "2.0.1"
     }
 
     private fun checkForUpdates() {

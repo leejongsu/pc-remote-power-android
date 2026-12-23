@@ -66,16 +66,32 @@
                 android:textColor="@color/app_text" />
         </LinearLayout>
 
-        <!-- v2.0.0: 실시간 상태 배지 (에이전트 GET /status) -->
-        <TextView
-            android:id="@+id/tvStatusBadge"
+        <!-- v2.0.1: 실시간 상태 배지 (에이전트 GET /status) — 색 원 + 같은 색 글씨
+             켜짐=초록(#16A34A) · 꺼짐/미연결=빨강(#DC2626) · 확인 중=주황(#D97706) · 미설정=회색(#94A3B8) -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="⏳ 확인 중..."
-            android:textColor="@color/app_quiet"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:id="@+id/statusBadgeDot"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:layout_marginEnd="7dp"
+                android:background="@drawable/bg_status_circle" />
+
+            <TextView
+                android:id="@+id/tvStatusBadge"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="확인 중…"
+                android:textColor="@color/status_warn"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvStatusDetail"

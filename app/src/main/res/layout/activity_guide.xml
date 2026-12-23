@@ -320,7 +320,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="3dp"
-                    android:text="① PC에서 pc-power-agent-v2.0.zip 을 풀고 install_agent.bat 을 두 번 눌러 실행합니다. (Python 3 필요)&#10;&#10;② 화면에 나온 32자 비밀 토큰을 폰 앱의 PC [설정] → 비밀 토큰에 붙여넣습니다. 에이전트 포트는 47890 그대로 둡니다.&#10;&#10;③ ipTIME N104Q [포트포워드 설정]에 1줄 추가: TCP 47890 → 192.168.0.61:47890. (KT 공유기 DMZ 는 이미 열린 상태)&#10;&#10;이제 앱을 열면 PC 카드에 🟢 켜짐 (가동 시간) 또는 ⚪ 꺼짐이 표시되고, [전원 끄기]를 누르면 확인 창 뒤 10초 유예(종료 취소 가능)로 PC가 종료됩니다."
+                    android:text="① PC에서 pc-power-agent-v2.0.zip 을 풀고 install_agent.bat 을 두 번 눌러 실행합니다. (Python 3 필요)&#10;&#10;② 화면에 나온 32자 비밀 토큰을 폰 앱의 PC [설정] → 비밀 토큰에 붙여넣습니다. 에이전트 포트는 47890 그대로 둡니다.&#10;&#10;③ ipTIME N104Q [포트포워드 설정]에 1줄 추가: TCP 47890 → 192.168.0.61:47890. (KT 공유기 DMZ 는 이미 열린 상태)&#10;&#10;이제 앱을 열면 PC 카드에 초록 원과 함께 켜짐 (가동 시간), 꺼져 있으면 빨간 원과 꺼짐 (또는 미연결)이 표시되고, [전원 끄기]를 누르면 확인 창 뒤 10초 유예(종료 취소 가능)로 PC가 종료됩니다."
                     android:textColor="@color/app_quiet"
                     android:textSize="13sp" />
             </LinearLayout>
