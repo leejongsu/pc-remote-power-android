@@ -14,12 +14,15 @@
     <!-- v2.0.0: 앱 내 [업데이트 확인]으로 내려받은 APK 설치 화면 열기 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- v2.0.0: PC 에이전트는 집/사무실 LAN 의 http://<host>:47890 (평문 HTTP) 이라 허용이 필요합니다.
+         GitHub API·APK 다운로드는 HTTPS 를 그대로 사용합니다. -->
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.PcRemotePower">
+        android:theme="@style/Theme.PcRemotePower"
+        android:usesCleartextTraffic="true">
 
         <activity
             android:name=".MainActivity"

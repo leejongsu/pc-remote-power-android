@@ -109,6 +109,8 @@ gradle assembleDebug
 
 앱은 인터넷 서버를 따로 두지 않으며, 입력한 PC 정보는 폰의 앱 내부 저장소에만 보관합니다.
 
+> v2.0.0부터 PC 에이전트(`http://<host>:47890`)와 평문 HTTP로 통신하므로 매니페스트에 `android:usesCleartextTraffic="true"`를 설정했습니다. GitHub API·APK 다운로드는 HTTPS 그대로입니다.
+
 ## 문제 해결
 
 - **"지금 전원 켜기"가 실패로 표시됨**: 호스트(DDNS/IP)와 MAC 주소를 확인하고, 같은 Wi-Fi에서 먼저 내부 IP로 테스트해 보세요.
