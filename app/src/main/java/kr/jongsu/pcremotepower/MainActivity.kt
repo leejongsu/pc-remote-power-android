@@ -4,6 +4,10 @@ import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Movie
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,8 +17,10 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -24,6 +30,8 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -56,6 +64,11 @@ class MainActivity : AppCompatActivity() {
     private val checkingIds = mutableSetOf<String>()
     private val countdownRemaining = mutableMapOf<String, Int>()
     private val countdownTasks = mutableMapOf<String, Runnable>()
+
+    // v2.1.0: WOL 신호 전송 후 실제 부팅 확인(에이전트 /status 폴링) 상태
+    private val pollingNotes = mutableMapOf<String, String>()
+    private val pollTasks = mutableMapOf<String, Runnable>()
+    private val pollingIds = mutableSetOf<String>()
 
     // v2.0.0: 앱 업데이트
     private lateinit var tvVersion: TextView
@@ -210,9 +223,22 @@ class MainActivity : AppCompatActivity() {
             // v2.0.1: 왼쪽 점(tvDeviceDot)의 색은 호스트 입력 여부가 아니라 실시간 상태에 맞춰
             // updateDeviceViews() 에서 정합니다(켜짐=초록 · 꺼짐=빨강 · 확인 중=주황 · 미설정=회색).
             if (device.isReady) {
-                tvMeta.text = "${device.host}:${device.port} · ${device.mac}"
+                tvMeta.text = if (device.isIpTimeMode) {
+                    val router = "${device.ipTimeHostEffective}:${device.iptimePort}"
+                    if (device.hasIpTimeConfig) {
+                        "ipTIME 원격 WOL · $router · ${device.mac}"
+                    } else {
+                        "UDP 9 대체 전송 (ipTIME 로그인 미설정) · ${device.host}:${device.port} · ${device.mac}"
+                    }
+                } else {
+                    "UDP · ${device.host}:${device.port} · ${device.mac}"
+                }
             } else {
-                tvMeta.text = "호스트와 MAC 주소를 입력하면 원격 켜기가 활성화됩니다"
+                tvMeta.text = if (device.isIpTimeMode) {
+                    "MAC 주소와 ipTIME 주소(또는 호스트)를 입력하면 원격 켜기가 활성화됩니다"
+                } else {
+                    "호스트와 MAC 주소를 입력하면 원격 켜기가 활성화됩니다"
+                }
             }
 
             if (device.scheduleEnabled) {
@@ -265,6 +291,8 @@ class MainActivity : AppCompatActivity() {
                 updateDeviceViews(device)
                 return@forEach
             }
+            // v2.1.0: 전송 직후 부팅 확인(폴링) 중인 기기는 폴링 결과가 우선입니다.
+            if (pollingIds.contains(device.id)) return@forEach
             if (checkingIds.contains(device.id)) return@forEach
             checkingIds.add(device.id)
             statusMap[device.id] = StatusCheck.Checking
@@ -275,6 +303,8 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     checkingIds.remove(snapshot.id)
+                    // v2.1.0: 부팅 확인(폴링) 중이면 폴링이 상태를 관리합니다.
+                    if (pollingIds.contains(snapshot.id)) return@runOnUiThread
                     // 그사이 설정이 바뀌었으면 이전 토큰으로 받은 결과를 버립니다.
                     val current = store.loadDevices().firstOrNull { it.id == snapshot.id } ?: return@runOnUiThread
                     if (!current.hasAgent) {
@@ -336,7 +366,13 @@ class MainActivity : AppCompatActivity() {
             is StatusCheck.Checking -> {
                 holder.badge.text = "확인 중…"
                 applyStatusColor(holder, R.color.status_warn)
-                holder.detail.visibility = View.GONE
+                val note = pollingNotes[device.id]
+                if (note != null) {
+                    holder.detail.text = note
+                    holder.detail.visibility = View.VISIBLE
+                } else {
+                    holder.detail.visibility = View.GONE
+                }
                 holder.powerRow.visibility = View.VISIBLE
                 holder.btnPowerOff.isEnabled = false
             }
@@ -485,9 +521,9 @@ class MainActivity : AppCompatActivity() {
     // ---- v2.0.0: 앱 업데이트 확인 -------------------------------------------
 
     private fun currentVersionName(): String = try {
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "2.0.1"
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "2.1.0"
     } catch (e: Exception) {
-        "2.0.1"
+        "2.1.0"
     }
 
     private fun checkForUpdates() {
@@ -644,40 +680,305 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ---- WOL 켜기 (v1.0 기능 그대로) -----------------------------------------
+    // ---- WOL 켜기 (v2.1.0: ipTIME 원격 WOL + UDP + 정직한 상태) -----------------
+
+    private fun restoreWakeButton(deviceId: String) {
+        val button = wakeButtons[deviceId]
+        button?.isEnabled = true
+        button?.text = "지금 전원 켜기"
+    }
 
     private fun wakeNow(device: PcDevice) {
         if (!device.isReady) {
-            showResult(false, "MAC 주소와 호스트를 먼저 입력해 주세요. '설정'에서 입력할 수 있습니다.")
+            showResultCard(
+                "실패",
+                if (device.isIpTimeMode) "MAC 주소와 ipTIME 주소(또는 호스트)를 먼저 입력해 주세요. '설정'에서 입력할 수 있습니다."
+                else "MAC 주소와 호스트를 먼저 입력해 주세요. '설정'에서 입력할 수 있습니다.",
+                R.color.status_err
+            )
             return
         }
         val button = wakeButtons[device.id]
         button?.isEnabled = false
         button?.text = "신호 전송 중…"
         executor.execute {
-            val result = if (!WolSender.hasNetwork(this)) {
-                WakeResult(false, "네트워크에 연결되어 있지 않습니다.")
-            } else {
-                WolSender.send(device.host, device.port, device.mac)
+            if (!WolSender.hasNetwork(this)) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    restoreWakeButton(device.id)
+                    showResultCard("실패", "네트워크에 연결되어 있지 않습니다.", R.color.status_err)
+                }
+                return@execute
             }
-            val log = WakeLog.forDevice(device, result.ok, result.detail, WakeLog.SOURCE_MANUAL)
-            store.addLog(log)
+            // v2.1.0: ipTIME 원격 WOL(공유기 내장 WOL 기능) 또는 UDP 9 를 같은 경로로 보냅니다.
+            val outcome = WakeDispatcher.send(store, device)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                renderDevices()
-                renderLogs()
-                showResult(result.ok, result.detail)
-                // 켜는 신호를 보냈으니 상태를 다시 확인합니다.
-                refreshStatuses()
+                when {
+                    outcome.sent -> onWakeSignalSent(device, outcome, WakeLog.SOURCE_MANUAL)
+                    outcome.captchaRequired -> {
+                        restoreWakeButton(device.id)
+                        showResultCard("보안문자 필요", outcome.detail, R.color.status_warn)
+                        openCaptchaDialog(device)
+                    }
+                    else -> {
+                        store.addLog(WakeLog.forDevice(device, false, outcome.detail, WakeLog.SOURCE_MANUAL))
+                        renderDevices()
+                        renderLogs()
+                        showResultCard("실패", outcome.detail, R.color.status_err)
+                    }
+                }
             }
         }
     }
 
+    /** WOL 신호를 보낸 직후: 기록은 "전송됨"(주황)으로 남기고, 에이전트로 실제 부팅을 확인합니다. */
+    private fun onWakeSignalSent(device: PcDevice, outcome: WakeOutcome, source: String) {
+        val log = WakeLog.forDevice(device, true, outcome.detail, source, WakeLog.STATUS_SENT)
+        store.addLog(log)
+        renderDevices()
+        renderLogs()
+        showResultCard("전송됨", outcome.detail, R.color.status_warn)
+        if (device.hasAgent) {
+            startBootPolling(device, log.id, log.createdAt)
+        }
+    }
+
+    // ---- v2.1.0: 전송됨 → 켜짐 완료 / 미확인 (에이전트 /status 폴링) -------------
+
+    private fun startBootPolling(device: PcDevice, logId: Long, sentAt: Long) {
+        pollingIds.add(device.id)
+        pollingNotes[device.id] = "WOL 신호 전송 후 부팅 확인 중… (0초 경과)"
+        checkingIds.remove(device.id)
+        statusMap[device.id] = StatusCheck.Checking
+        updateDeviceViews(device)
+        schedulePollTick(device.id, logId, sentAt)
+    }
+
+    private fun schedulePollTick(deviceId: String, logId: Long, sentAt: Long) {
+        pollTasks.remove(deviceId)?.let { handler.removeCallbacks(it) }
+        val tick = object : Runnable {
+            override fun run() {
+                if (isFinishing || isDestroyed) return
+                val current = store.loadDevices().firstOrNull { it.id == deviceId }
+                if (current == null || !current.hasAgent) {
+                    stopBootPolling(deviceId)
+                    return
+                }
+                val elapsed = ((System.currentTimeMillis() - sentAt) / 1000L).toInt().coerceAtLeast(0)
+                if (elapsed >= BootVerification.TIMEOUT_SEC) {
+                    finishBootPollingTimeout(current, logId)
+                    return
+                }
+                executor.execute {
+                    val status = PowerAgentClient.fetchStatus(current)
+                    handler.post {
+                        if (isFinishing || isDestroyed) return@post
+                        if (status is StatusCheck.On) {
+                            val nowElapsed = ((System.currentTimeMillis() - sentAt) / 1000L).toInt().coerceAtLeast(0)
+                            stopBootPolling(deviceId)
+                            checkingIds.remove(deviceId)
+                            statusMap[deviceId] = status
+                            updateDeviceViews(current)
+                            BootVerification.markConfirmed(store, logId, nowElapsed, status.hostname)
+                            renderLogs()
+                            showResultCard(
+                                "켜짐 완료",
+                                BootVerification.confirmedDetail(nowElapsed, status.hostname),
+                                R.color.status_ok
+                            )
+                        } else {
+                            pollingNotes[deviceId] = "WOL 신호 전송 후 부팅 확인 중… (${elapsed}초 경과)"
+                            updateDeviceViews(current)
+                            schedulePollTick(deviceId, logId, sentAt)
+                        }
+                    }
+                }
+            }
+        }
+        pollTasks[deviceId] = tick
+        handler.postDelayed(tick, BootVerification.POLL_INTERVAL_SEC * 1000L)
+    }
+
+    private fun finishBootPollingTimeout(device: PcDevice, logId: Long) {
+        stopBootPolling(device.id)
+        BootVerification.markUnconfirmed(store, logId)
+        renderLogs()
+        showResultCard("미확인", BootVerification.unconfirmedDetail(), R.color.status_err)
+        statusMap.remove(device.id)
+        refreshStatuses()
+    }
+
+    private fun stopBootPolling(deviceId: String) {
+        pollTasks.remove(deviceId)?.let { handler.removeCallbacks(it) }
+        pollingNotes.remove(deviceId)
+        pollingIds.remove(deviceId)
+    }
+
+    // ---- v2.1.0: ipTIME 보안문자(Captcha) 입력 창 ------------------------------
+
+    private fun openCaptchaDialog(device: PcDevice) {
+        if (!device.hasIpTimeConfig) {
+            showResultCard("실패", "ipTIME 관리자 아이디·비밀번호를 먼저 설정해 주세요.", R.color.status_err)
+            return
+        }
+        val client = WakeDispatcher.createIpTimeClient(store, device)
+        val button = wakeButtons[device.id]
+        button?.isEnabled = false
+        button?.text = "보안문자 확인 중…"
+        executor.execute {
+            val challenge = client.prepareCaptcha()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (challenge == null) {
+                    restoreWakeButton(device.id)
+                    showResultCard(
+                        "보안문자 실패",
+                        "ipTIME 보안문자 그림을 받지 못했습니다. 공유기 주소·포트(8888)를 확인해 주세요.",
+                        R.color.status_err
+                    )
+                } else {
+                    showCaptchaDialog(device, client, challenge, null)
+                }
+            }
+        }
+    }
+
+    private fun showCaptchaDialog(
+        device: PcDevice,
+        client: IpTimeWolClient,
+        initial: CaptchaChallenge,
+        initialMessage: String?
+    ) {
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_captcha, null)
+        val ivCaptcha = view.findViewById<ImageView>(R.id.ivCaptcha)
+        val tilCaptcha = view.findViewById<TextInputLayout>(R.id.tilCaptcha)
+        val etCaptcha = view.findViewById<TextInputEditText>(R.id.etCaptcha)
+        val tvMessage = view.findViewById<TextView>(R.id.tvCaptchaMessage)
+
+        var current = initial
+
+        fun applyChallenge(challenge: CaptchaChallenge, message: String?) {
+            current = challenge
+            ivCaptcha.setImageBitmap(decodeCaptchaGif(challenge.imageBytes))
+            etCaptcha.setText("")
+            tilCaptcha.error = null
+            tvMessage.text = buildString {
+                append(message ?: "위 그림의 보안문자(영문·숫자)를 입력하면 PC를 켭니다.")
+                append("\n공유기 설정에서 보안문자를 끄면 다음부터는 바로 켜집니다.")
+            }
+        }
+        applyChallenge(initial, initialMessage)
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("ipTIME 보안문자")
+            .setView(view)
+            .setPositiveButton("켜기", null)
+            .setNeutralButton("다른 문자", null)
+            .setNegativeButton("취소", null)
+            .create()
+
+        dialog.setOnDismissListener {
+            restoreWakeButton(device.id)
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                val code = etCaptcha.text?.toString()?.trim().orEmpty()
+                if (code.isEmpty()) {
+                    tilCaptcha.error = "보안문자를 입력해 주세요."
+                    return@setOnClickListener
+                }
+                tilCaptcha.error = null
+                val mac = device.normalizedMac ?: return@setOnClickListener
+                val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                positive?.isEnabled = false
+                val answer = CaptchaAnswer(current.file, code)
+                executor.execute {
+                    val result = client.wake(mac, answer, false)
+                    val outcome = WakeDispatcher.recordIpTimeResult(store, device, result, client.sessionCookie)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        when {
+                            outcome.sent -> {
+                                dialog.dismiss()
+                                onWakeSignalSent(device, outcome, WakeLog.SOURCE_MANUAL)
+                            }
+                            outcome.captchaRequired -> {
+                                executor.execute {
+                                    val next = client.fetchCaptcha()
+                                    runOnUiThread {
+                                        if (isFinishing || isDestroyed) return@runOnUiThread
+                                        positive?.isEnabled = true
+                                        if (next != null) {
+                                            applyChallenge(next, outcome.detail)
+                                        } else {
+                                            dialog.dismiss()
+                                            restoreWakeButton(device.id)
+                                            showResultCard(
+                                                "보안문자 실패",
+                                                "새 보안문자 그림을 받지 못했습니다. 다시 시도해 주세요.",
+                                                R.color.status_err
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                dialog.dismiss()
+                                store.addLog(WakeLog.forDevice(device, false, outcome.detail, WakeLog.SOURCE_MANUAL))
+                                renderDevices()
+                                renderLogs()
+                                showResultCard("실패", outcome.detail, R.color.status_err)
+                            }
+                        }
+                    }
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                val neutral = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+                neutral?.isEnabled = false
+                executor.execute {
+                    val next = client.fetchCaptcha()
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        neutral?.isEnabled = true
+                        if (next != null) {
+                            applyChallenge(next, null)
+                        } else {
+                            tilCaptcha.error = "새 보안문자를 받지 못했습니다."
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun decodeCaptchaGif(bytes: ByteArray): Bitmap? {
+        try {
+            val movie = Movie.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            val w = if (movie.width() > 0) movie.width() else 200
+            val h = if (movie.height() > 0) movie.height() else 70
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.WHITE)
+            movie.setTime(0)
+            movie.draw(canvas, 0f, 0f)
+            return bitmap
+        } catch (e: Exception) {
+            return null
+        }
+    }
+
     private fun showResult(ok: Boolean, message: String) {
+        showResultCard(if (ok) "성공" else "실패", message, if (ok) R.color.status_ok else R.color.status_err)
+    }
+
+    private fun showResultCard(prefix: String, message: String, colorRes: Int) {
         resultCard.visibility = View.VISIBLE
-        val prefix = if (ok) "성공" else "실패"
         tvResult.text = "$prefix · $message\n${timeFormat.format(Date())}"
-        tvResult.setTextColor(ContextCompat.getColor(this, if (ok) R.color.status_ok else R.color.status_err))
+        tvResult.setTextColor(ContextCompat.getColor(this, colorRes))
     }
 
     private fun renderLogs() {
@@ -698,10 +999,15 @@ class MainActivity : AppCompatActivity() {
             val tvTime = item.findViewById<TextView>(R.id.tvLogTime)
             val tvDetail = item.findViewById<TextView>(R.id.tvLogDetail)
 
-            tvStatus.text = if (log.ok) "성공" else "실패"
-            tvStatus.setTextColor(
-                ContextCompat.getColor(this, if (log.ok) R.color.status_ok else R.color.status_err)
-            )
+            // v2.1.0: 전송됨(주황) → 켜짐 완료(초록) / 미확인·실패(빨강)
+            tvStatus.text = log.statusLabel
+            val statusColorRes = when {
+                !log.ok -> R.color.status_err
+                log.status == WakeLog.STATUS_SENT -> R.color.status_warn
+                log.status == WakeLog.STATUS_UNCONFIRMED -> R.color.status_err
+                else -> R.color.status_ok
+            }
+            tvStatus.setTextColor(ContextCompat.getColor(this, statusColorRes))
             tvName.text = log.deviceName
             tvSource.text = log.sourceLabel
             tvTime.text = if (log.createdAt > 0L) timeFormat.format(Date(log.createdAt)) else ""

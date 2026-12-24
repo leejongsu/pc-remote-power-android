@@ -29,6 +29,54 @@
                 android:singleLine="true" />
         </com.google.android.material.textfield.TextInputLayout>
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="전원 켜기 방식"
+            android:textColor="@color/app_text"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/rgWakeMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:orientation="vertical">
+
+            <com.google.android.material.radiobutton.MaterialRadioButton
+                android:id="@+id/rbModeIpTime"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="ipTIME 원격 WOL (추천)" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="32dp"
+                android:layout_marginBottom="4dp"
+                android:lineSpacingExtra="2dp"
+                android:text="공유기 관리 화면(원격 관리 포트)에 로그인해 공유기 내장 WOL 기능으로 켭니다. 꺼져서 ARP 가 사라진 PC 도 켜집니다."
+                android:textColor="@color/app_quiet"
+                android:textSize="12sp" />
+
+            <com.google.android.material.radiobutton.MaterialRadioButton
+                android:id="@+id/rbModeUdp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="직접 UDP 9 (기본)" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="32dp"
+                android:lineSpacingExtra="2dp"
+                android:text="위 호스트:포트로 매직 패킷을 직접 보냅니다. (기존 방식)"
+                android:textColor="@color/app_quiet"
+                android:textSize="12sp" />
+        </RadioGroup>
+
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/tilHost"
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
@@ -90,6 +138,109 @@
                     android:maxLength="5"
                     android:singleLine="true" />
             </com.google.android.material.textfield.TextInputLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/iptimePanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="ipTIME 공유기 원격 관리"
+                android:textColor="@color/app_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilIpTimeHost"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:hint="ipTIME 주소 (외부 IP 또는 DDNS)"
+                app:helperText="예: 220.86.10.49 또는 dnucare.iptime.org · 비우면 위 호스트 사용"
+                app:helperTextEnabled="true">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etIpTimeHost"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textUri"
+                    android:maxLength="120"
+                    android:singleLine="true" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilIpTimePort"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:hint="ipTIME 원격 관리 포트"
+                app:helperText="공유기 [보안 기능 → 공유기 접속 관리 → 원격 관리 포트 사용]에 적은 번호 (기본 8888)"
+                app:helperTextEnabled="true">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etIpTimePort"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="number"
+                    android:maxLength="5"
+                    android:singleLine="true" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilIpTimeUser"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:hint="ipTIME 관리자 아이디">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etIpTimeUser"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textNoSuggestions"
+                    android:maxLength="40"
+                    android:singleLine="true"
+                    android:importantForAutofill="no" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilIpTimePass"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:hint="ipTIME 관리자 비밀번호"
+                app:endIconMode="password_toggle"
+                app:helperText="아이디·비밀번호는 이 폰의 앱 내부 저장소에만 보관합니다. 비워 두면 UDP 9 로 대체 전송합니다."
+                app:helperTextEnabled="true">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etIpTimePass"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textPassword"
+                    android:maxLength="80"
+                    android:singleLine="true"
+                    android:importantForAutofill="no" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="2dp"
+                android:text="공유기 관리 화면에서 [보안 기능 → 공유기 접속 관리 → 원격 관리 포트 사용]을 켜고, [고급 설정 → 특수 기능 → WOL 기능]에 이 PC 의 MAC 주소를 등록해 두세요. 공유기가 보안문자(Captcha) 로그인을 쓰면 켜기 버튼을 눌렀을 때 그림을 보여 주고 입력을 받습니다."
+                android:textColor="@color/app_quiet"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <com.google.android.material.textfield.TextInputLayout
